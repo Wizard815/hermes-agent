@@ -170,6 +170,14 @@ model:
   # default_headers:
   #   User-Agent: "curl/8.7.1"
   #
+  # Behind Argos (the homelab model hub), name the app so Argos's Callers and
+  # scheduler (GET /api/schedule/status) show Hermes on its own and its rules
+  # apply to Hermes alone. A cron-only profile can also send
+  # X-Argos-Priority: low, so Argos never unloads another app's model for it.
+  #
+  # default_headers:
+  #   X-Argos-App: "hermes"
+  #
   # extra_headers: accepted as an alias of default_headers (merged, with
   #   extra_headers winning when both are set) — matches the per-provider
   #   extra_headers key below.
