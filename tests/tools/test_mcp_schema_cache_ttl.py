@@ -1,10 +1,10 @@
-"""SEP-2549 schema-cache TTL expiry (tools/mcp_schema_cache.py)."""
+"""SEP-2549 schema-cache TTL expiry (tools/mcp/schema.py)."""
 
 import time
 
 import pytest
 
-from tools import mcp_schema_cache as sc
+from tools.mcp import schema as sc
 
 
 @pytest.fixture(autouse=True)
