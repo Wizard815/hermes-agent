@@ -190,6 +190,13 @@ Foreground (default) returns when done; to wait a fixed time, sleep in the foreg
 TERMINAL_FILE_TOOLS_HINT = " Do not use it to read, search or edit text files (cat, head, tail, sed -n, grep, find, sed -i, echo >, heredocs): read_file, search_files, patch and write_file do that and are tracked"
 TERMINAL_FILE_TOOL_NAMES = frozenset({"read_file", "search_files", "patch", "write_file"})
 TERMINAL_EXECUTE_CODE_HINT = "; for several files or counts, call them in parallel or loop in execute_code"
+# terminal.file_tools_hint: batch. Live A/B in Hermes Studio: a tool-trained model (Gemma 4 26B)
+# never ran studio-batch while the description said to avoid the shell for files.
+TERMINAL_BATCH_HINT = (" For one lookup, use read_file or search_files. For several lookups at once, or the checks after"
+                       " an edit (build, tests, grep for leftovers), run them in ONE terminal call with studio-batch, one"
+                       " command per line, as the system prompt shows. Change files with patch and write_file, not"
+                       " echo/heredoc or sed -i")
+TERMINAL_FILE_TOOLS_HINT_MODES = ("files", "batch", "off")
 
 # Environment lifecycle state.
 _active_environments: dict[str, Any] = {}

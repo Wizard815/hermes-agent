@@ -225,13 +225,33 @@ def _rewrite_browser_exec_vision(td: dict[str, Any], available: set) -> Optional
     return _fn_def({**fn, "description": desc.replace(SCREENSHOTS_DETACHED, SCREENSHOTS_DETACHED + hint, 1)})
 
 
+def _terminal_file_tools_hint_mode() -> str:
+    """``terminal.file_tools_hint`` (files, batch or off); anything unreadable is ``files``."""
+    from tools.terminal_tool import TERMINAL_FILE_TOOLS_HINT_MODES
+    try:
+        from hermes_cli.config import load_config_readonly
+        terminal = (load_config_readonly() or {}).get("terminal")
+        mode = str((terminal or {}).get("file_tools_hint") or "files").strip().lower() if isinstance(terminal, dict) else "files"
+    except Exception:
+        return "files"
+    return mode if mode in TERMINAL_FILE_TOOLS_HINT_MODES else "files"
+
+
 def _rewrite_terminal(td: dict[str, Any], available: set) -> Optional[dict[str, Any]]:
     """Steer file work to the file tools only when the session has all of them, and name
-    execute_code only when it is present (a terminal-only session keeps the shell as its file route)."""
-    from tools.terminal_tool import TERMINAL_EXECUTE_CODE_HINT, TERMINAL_FILE_TOOL_NAMES, TERMINAL_FILE_TOOLS_HINT
+    execute_code only when it is present (a terminal-only session keeps the shell as its file route).
+    ``terminal.file_tools_hint`` picks the line: files (default), batch (studio-batch) or off."""
+    from tools.terminal_tool import (
+        TERMINAL_BATCH_HINT, TERMINAL_EXECUTE_CODE_HINT, TERMINAL_FILE_TOOL_NAMES, TERMINAL_FILE_TOOLS_HINT)
     if not TERMINAL_FILE_TOOL_NAMES <= available:
         return td
-    hint = TERMINAL_FILE_TOOLS_HINT + (TERMINAL_EXECUTE_CODE_HINT if "execute_code" in available else "") + "."
+    mode = _terminal_file_tools_hint_mode()
+    if mode == "off":
+        return td
+    if mode == "batch":
+        hint = TERMINAL_BATCH_HINT + "."
+    else:
+        hint = TERMINAL_FILE_TOOLS_HINT + (TERMINAL_EXECUTE_CODE_HINT if "execute_code" in available else "") + "."
     fn = td["function"]
     return _fn_def({**fn, "description": fn.get("description", "") + hint})
 

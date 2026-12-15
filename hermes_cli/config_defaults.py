@@ -257,6 +257,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # timeout is at its 180s default, so a wedged local server eventually trips the detector
         # instead of hanging forever. Env HERMES_LOCAL_STREAM_STALE_TIMEOUT overrides.
         "local_stream_stale_timeout": 900,
+        # Short plain messages ("ok thanks", "is plex up?") get a lower reasoning effort on the
+        # turn's first model call; a tool call goes back to the configured effort. Only lowers, never
+        # raises; off stays off. Env HERMES_FAST_PATH / _EFFORT / _MAX_CHARS / _MAX_WORDS win.
+        "fast_path": {"enabled": False, "effort": "low", "max_chars": 160, "max_words": 24},
         "stream_max_lifetime": 0,  # opt-in whole-stream cap in s, 0 = off (agent/stream_max_lifetime.py)
         # How user-attached images reach the main model (gateway, TUI, CLI /attach). "auto" = native
         # when the model reports supports_vision=True AND auxiliary.vision.provider is not
@@ -289,6 +293,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # "warn" = structured degraded tool result with reason + retry hint; "fail" = raise error +
         # traceback.
         "degraded_mode": "warn",
+        # The file-tools line at the end of the terminal tool's description. "files" (default):
+        # read/search/edit text files with the file tools, not the shell. "batch": one lookup with
+        # the file tools, several in ONE terminal call with studio-batch (Hermes Studio's shell
+        # batching help sets this per profile; its system prompt shows the script). "off": no line.
+        "file_tools_hint": "files",
         "cwd": ".",  # Use current directory
         # Root for terminal session temp files (background logs/pid/exit files, code-exec
         # sandboxes). Empty = TMPDIR/TMP/TEMP if set, else HERMES_HOME/cache/terminal (auto-pruned

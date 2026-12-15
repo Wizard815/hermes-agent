@@ -1294,6 +1294,9 @@ def build_turn_context(
         persist_user_timestamp, persist_user_platform_id,
     )
     _reset_per_turn_agent_state(agent)
+    # agent.fast_path: a short plain message gets a lower reasoning effort on its first call.
+    from agent.fast_path import plan_for_turn as _fast_path_plan
+    _fast_path_plan(agent, persist_user_message if isinstance(persist_user_message, str) else user_message)
 
     _preview_text = summarize_user_message_for_log(user_message)
     _msg_preview = _preview_text[:80] + ("..." if len(_preview_text) > 80 else "")
