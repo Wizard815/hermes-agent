@@ -1302,6 +1302,8 @@ def _reasoning_config_for_wire(agent):
         # Unset effort: the profile's default (custom: medium), recorded below as what went out.
         from agent.reasoning_params import unset_reasoning_default
         cfg = unset_reasoning_default(agent)
+    from agent.fast_path import apply as _fast_path_apply
+    cfg = _fast_path_apply(agent, cfg)  # a short message's first call: lower effort (agent.fast_path)
     cfg = clamp_config_to_levels(cfg, getattr(agent, "_reasoning_effort_levels", None))  # #164122
     if getattr(agent, "_reasoning_disable_rejected", False):
         # The route rejects disables. Resend exactly what the session has
