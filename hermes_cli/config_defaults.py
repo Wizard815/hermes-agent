@@ -289,6 +289,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # "warn" = structured degraded tool result with reason + retry hint; "fail" = raise error +
         # traceback.
         "degraded_mode": "warn",
+        # The file-tools line at the end of the terminal tool's description. "files" (default):
+        # read/search/edit text files with the file tools, not the shell. "batch": one lookup with
+        # the file tools, several in ONE terminal call with studio-batch (Hermes Studio's shell
+        # batching help sets this per profile; its system prompt shows the script). "off": no line.
+        "file_tools_hint": "files",
         "cwd": ".",  # Use current directory
         # Root for terminal session temp files (background logs/pid/exit files, code-exec
         # sandboxes). Empty = TMPDIR/TMP/TEMP if set, else HERMES_HOME/cache/terminal (auto-pruned
