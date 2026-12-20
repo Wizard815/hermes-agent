@@ -426,9 +426,12 @@ def _config_from_loader(loader_name: str) -> ToolSearchConfig:
     """Tool-search config via ``hermes_cli.config.<loader_name>`` (defaults on any failure)."""
     try:
         import hermes_cli.config as _cfg_mod
-        tools_cfg = (getattr(_cfg_mod, loader_name)() or {}).get("tools")
+        full_cfg = getattr(_cfg_mod, loader_name)() or {}
+        tools_cfg = full_cfg.get("tools")
         tools_cfg = tools_cfg if isinstance(tools_cfg, dict) else {}
-        return with_getmytools(ToolSearchConfig.from_raw(tools_cfg.get("tool_search")), tools_cfg)
+        model_cfg = full_cfg.get("model") if isinstance(full_cfg.get("model"), dict) else {}
+        return with_getmytools(ToolSearchConfig.from_raw(tools_cfg.get("tool_search")), tools_cfg,
+                               default_ranker_url=str(model_cfg.get("base_url") or ""))
     except Exception as e:
         logger.debug("Failed to load tool-search config: %s", e)
         return ToolSearchConfig.from_raw(None)
@@ -443,7 +446,7 @@ def _getmytools_pick(query: str, corpus: list, config: ToolSearchConfig, limit: 
     return getmytools_pick.pick(query, corpus, max_tools=n, model=config.getmytools_model)
 
 
-def with_getmytools(config: ToolSearchConfig, tools_cfg: Any) -> ToolSearchConfig:
+def with_getmytools(config: ToolSearchConfig, tools_cfg: Any, default_ranker_url: str = "") -> ToolSearchConfig:
     """``tools.getmytools.enabled: on`` turns tool search on (whatever ``tool_search.enabled``
     says) with no listing: the decision model holds the toolbox, so the model does not need it."""
     gmt = getmytools_pick.settings(tools_cfg)
@@ -451,7 +454,8 @@ def with_getmytools(config: ToolSearchConfig, tools_cfg: Any) -> ToolSearchConfi
         return config
     return dataclasses.replace(config, enabled="on", listing="off", getmytools=True,
                                getmytools_model=gmt["model"], getmytools_max=gmt["max"],
-                               getmytools_lite=(gmt["ranker_model"], gmt["ranker_url"], gmt["ranker_key_env"],
+                               getmytools_lite=(gmt["ranker_model"], gmt["ranker_url"] or default_ranker_url.strip(),
+                                                gmt["ranker_key_env"],
                                                 gmt["ranker_check"]) if gmt["mode"] == "lite" else None)
 
 

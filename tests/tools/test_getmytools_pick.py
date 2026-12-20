@@ -119,3 +119,10 @@ def test_lite_hands_nothing_when_nothing_stands_out_and_falls_back_without_a_ran
     assert "picked_by" not in group and "mcp_ha_light_off" in group["matches"]
     # Lite without a ranker model is full.
     assert getmytools_pick.settings({"getmytools": {"mode": "lite"}})["mode"] == "full"
+
+
+def test_lite_ranker_address_defaults_to_the_profiles_model_server():
+    cfg = deferral.with_getmytools(deferral.ToolSearchConfig.from_raw({"enabled": "off"}),
+                                   {"getmytools": {"enabled": "on", "mode": "lite", "ranker_model": "r"}},
+                                   default_ranker_url="http://argos:8080/v1")
+    assert cfg.getmytools_lite == ("r", "http://argos:8080/v1", "", "")

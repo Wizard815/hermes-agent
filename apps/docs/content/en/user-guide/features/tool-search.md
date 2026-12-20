@@ -174,7 +174,7 @@ tools:
     max: 3         # tools per ask, 1..5
     mode: full     # full = a chat model picks | lite = a ranker scores, code picks
     ranker_model: ""   # lite: a /v1/rerank model
-    ranker_url: ""     # lite: the ranker's /v1 address (needed for lite)
+    ranker_url: ""     # lite: the ranker's /v1 address; "" = model.base_url
     ranker_key_env: "" # lite: env var with the ranker's key
     ranker_check: ""   # lite: a second ranker that must agree on a single pick
 ```
@@ -190,7 +190,7 @@ different scales), a clear winner is handed alone, and close ones are handed tog
 doing tool first for a doing ask. Nothing that stands out hands nothing. Lite picks worse
 than a 20B+ chat model (in Studio's test on 303 house tools: Nemotron rerank 8B 89%, Qwen 4
 35B as full 100%), but a ranker is small and quick. A down ranker, or no `ranker_url`,
-falls back to the lexical search.
+falls back to the lexical search. A ranker that needs a key reads it from the env var named in `ranker_key_env`.
 
 ## Connectors (remote tools)
 
