@@ -69,3 +69,53 @@ def test_a_down_model_falls_back_to_words(monkeypatch):
     [group] = result["results"]
     assert "picked_by" not in group
     assert "mcp_ha_light_off" in group["matches"]
+
+
+def _lite_config(**extra) -> deferral.ToolSearchConfig:
+    gmt = {"enabled": "on", "max": 3, "mode": "lite", "ranker_model": "rank-small", "ranker_url": "http://argos:8080"}
+    gmt.update(extra)
+    return deferral.with_getmytools(deferral.ToolSearchConfig.from_raw({"enabled": "off"}), {"getmytools": gmt})
+
+
+def _many(defs: list[dict]) -> list[dict]:
+    """The house plus 30 dull tools, so the spread means something."""
+    for i in range(30):
+        td = _td(f"mcp_misc_tool_{i:02d}", "Does something else.")
+        registry.register(name=td["function"]["name"], handler=lambda args, **kw: "{}", schema=td, toolset="mcp-misc")
+        defs.append(td)
+    return defs
+
+
+def test_lite_mode_asks_the_ranker_and_works_on_any_scale(monkeypatch):
+    defs = _many(_house())
+    asked = []
+
+    def factory(url, key_env):
+        def rank(model, query, docs):
+            asked.append((url, model, query))
+            # A Nemotron-sized best score: 0.07 against a floor near 0.001.
+            return [0.07 if "light_off" in d else 0.001 + (i % 3) * 0.0001 for i, d in enumerate(docs)]
+        return rank
+
+    monkeypatch.setattr(getmytools_pick, "_default_rank", factory)
+    monkeypatch.setattr(getmytools_pick, "_default_ask", lambda model: (_ for _ in ()).throw(AssertionError("no chat model in lite")))
+    result = json.loads(deferral.dispatch_tool_search({"queries": ["turn off the kitchen light"]},
+                                                      current_tool_defs=defs, config=_lite_config()))
+    [group] = result["results"]
+    assert group["picked_by"] == "getmytools" and group["matches"] == ["mcp_ha_light_off"]
+    assert asked == [("http://argos:8080", "rank-small", "turn off the kitchen light")]
+
+
+def test_lite_hands_nothing_when_nothing_stands_out_and_falls_back_without_a_ranker(monkeypatch):
+    defs = _many(_house())
+    monkeypatch.setattr(getmytools_pick, "_default_rank",
+                        lambda url, key_env: lambda model, query, docs: [0.01 + (i % 3) * 0.001 for i in range(len(docs))])
+    [group] = json.loads(deferral.dispatch_tool_search({"queries": ["what's the stock price of AMD"]},
+                                                       current_tool_defs=defs, config=_lite_config()))["results"]
+    assert group["picked_by"] == "getmytools" and group["matches"] == []
+    # No ranker address: word search, as before.
+    [group] = json.loads(deferral.dispatch_tool_search({"queries": ["light off"]}, current_tool_defs=defs,
+                                                       config=_lite_config(ranker_url="")))["results"]
+    assert "picked_by" not in group and "mcp_ha_light_off" in group["matches"]
+    # Lite without a ranker model is full.
+    assert getmytools_pick.settings({"getmytools": {"mode": "lite"}})["mode"] == "full"

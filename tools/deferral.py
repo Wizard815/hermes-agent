@@ -363,6 +363,7 @@ class ToolSearchConfig:
     getmytools: bool = False
     getmytools_model: str = ""
     getmytools_max: int = 3
+    getmytools_lite: Optional[tuple] = None  # (ranker_model, ranker_url, ranker_key_env, ranker_check) in lite mode
 
     @property
     def effective_defer_tools(self) -> frozenset:
@@ -433,6 +434,15 @@ def _config_from_loader(loader_name: str) -> ToolSearchConfig:
         return ToolSearchConfig.from_raw(None)
 
 
+def _getmytools_pick(query: str, corpus: list, config: ToolSearchConfig, limit: int) -> Optional[list]:
+    n = min(limit, config.getmytools_max)
+    if config.getmytools_lite:
+        model, url, key_env, check = config.getmytools_lite
+        return getmytools_pick.pick_lite(query, corpus, {"ranker_model": model, "ranker_url": url,
+                                                         "ranker_key_env": key_env, "ranker_check": check}, max_tools=n)
+    return getmytools_pick.pick(query, corpus, max_tools=n, model=config.getmytools_model)
+
+
 def with_getmytools(config: ToolSearchConfig, tools_cfg: Any) -> ToolSearchConfig:
     """``tools.getmytools.enabled: on`` turns tool search on (whatever ``tool_search.enabled``
     says) with no listing: the decision model holds the toolbox, so the model does not need it."""
@@ -440,7 +450,9 @@ def with_getmytools(config: ToolSearchConfig, tools_cfg: Any) -> ToolSearchConfi
     if not gmt["enabled"]:
         return config
     return dataclasses.replace(config, enabled="on", listing="off", getmytools=True,
-                               getmytools_model=gmt["model"], getmytools_max=gmt["max"])
+                               getmytools_model=gmt["model"], getmytools_max=gmt["max"],
+                               getmytools_lite=(gmt["ranker_model"], gmt["ranker_url"], gmt["ranker_key_env"],
+                                                gmt["ranker_check"]) if gmt["mode"] == "lite" else None)
 
 
 load_config = functools.partial(_config_from_loader, "load_config")
@@ -785,9 +797,7 @@ def dispatch_tool_search(args: dict[str, Any], *, current_tool_defs: list[dict[s
     available_sources = _available_source_summary(catalog)
     for position, query in enumerate(queries):
         corpus = catalog + remote_entries[position]
-        picked = (getmytools_pick.pick(query, corpus, max_tools=min(limit, config.getmytools_max),
-                                       model=config.getmytools_model)
-                  if config.getmytools else None)
+        picked = _getmytools_pick(query, corpus, config, limit) if config.getmytools else None
         hits = picked if picked is not None else search_catalog(corpus, query, limit=limit)
         for h in hits:
             record = tools_map.setdefault(h.name, _shared_tool_record(h))
