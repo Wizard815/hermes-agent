@@ -159,6 +159,26 @@ tools:
   tool_search: true   # equivalent to {enabled: auto}
 ```
 
+## getmytools (a decision model picks)
+
+Small models often fail at keyword search. With `tools.getmytools.enabled: on`, a decision
+model answers `tool_search` instead: it sees every deferred tool (one line each, grouped by
+server) and hands back the one to three that fit the ask, with their parameters, so the model
+can go straight to `tool_call`. The model may ask in plain words ("turn off the kitchen lights").
+
+```yaml
+tools:
+  getmytools:
+    enabled: off   # on | off. On forces tool search on, with no listing
+    model: ""      # decision model; "" = the auxiliary "getmytools" task's route
+    max: 3         # tools per ask, 1..5
+```
+
+Code checks the pick: only names from the deferred toolbox, no repeats, at most `max`. When
+the decision model fails or names only tools that don't exist, the search falls back to the
+lexical search above. Every pick costs one model call. Each result group carries
+`"picked_by": "getmytools"`. The idea and prompt come from Wizard815/getmytools.
+
 ## Connectors (remote tools)
 
 The bridge also reaches **connectors**: remote tools served by the managed tool
