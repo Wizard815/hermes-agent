@@ -18,6 +18,7 @@ The catalog the bridge searches and lists (BM25 retrieval, the budgeted listing)
 from __future__ import annotations
 
 import copy
+import dataclasses
 import functools
 import json
 import logging
@@ -29,6 +30,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from hermes_cli import config as hermes_config
 from hermes_cli.config_defaults import DEFAULT_CONFIG
+from tools import getmytools_pick
 from tools.registry import tool_error
 from tools.toolsets import _HERMES_CORE_TOOLS, CLIENT_SURFACE_TOOLSETS, TOOLSET_SESSION_PLATFORMS
 from tools.tool_search_catalog import (
@@ -357,6 +359,11 @@ class ToolSearchConfig:
     listing_max_tokens: int = 4000  # budget = min(this, threshold_pct% of context)
     # None = curated default; an explicit list replaces it wholesale ([] = defer no core tools).
     defer_tools: Optional[frozenset] = None
+    # getmytools (tools.getmytools): a decision model answers searches, see tools/getmytools_pick.py.
+    getmytools: bool = False
+    getmytools_model: str = ""
+    getmytools_max: int = 3
+    getmytools_lite: Optional[tuple] = None  # (ranker_model, ranker_url, ranker_key_env, ranker_check) in lite mode
 
     @property
     def effective_defer_tools(self) -> frozenset:
@@ -419,12 +426,37 @@ def _config_from_loader(loader_name: str) -> ToolSearchConfig:
     """Tool-search config via ``hermes_cli.config.<loader_name>`` (defaults on any failure)."""
     try:
         import hermes_cli.config as _cfg_mod
-        tools_cfg = (getattr(_cfg_mod, loader_name)() or {}).get("tools")
+        full_cfg = getattr(_cfg_mod, loader_name)() or {}
+        tools_cfg = full_cfg.get("tools")
         tools_cfg = tools_cfg if isinstance(tools_cfg, dict) else {}
-        return ToolSearchConfig.from_raw(tools_cfg.get("tool_search"))
+        model_cfg = full_cfg.get("model") if isinstance(full_cfg.get("model"), dict) else {}
+        return with_getmytools(ToolSearchConfig.from_raw(tools_cfg.get("tool_search")), tools_cfg,
+                               default_ranker_url=str(model_cfg.get("base_url") or ""))
     except Exception as e:
         logger.debug("Failed to load tool-search config: %s", e)
         return ToolSearchConfig.from_raw(None)
+
+
+def _getmytools_pick(query: str, corpus: list, config: ToolSearchConfig, limit: int) -> Optional[list]:
+    n = min(limit, config.getmytools_max)
+    if config.getmytools_lite:
+        model, url, key_env, check = config.getmytools_lite
+        return getmytools_pick.pick_lite(query, corpus, {"ranker_model": model, "ranker_url": url,
+                                                         "ranker_key_env": key_env, "ranker_check": check}, max_tools=n)
+    return getmytools_pick.pick(query, corpus, max_tools=n, model=config.getmytools_model)
+
+
+def with_getmytools(config: ToolSearchConfig, tools_cfg: Any, default_ranker_url: str = "") -> ToolSearchConfig:
+    """``tools.getmytools.enabled: on`` turns tool search on (whatever ``tool_search.enabled``
+    says) with no listing: the decision model holds the toolbox, so the model does not need it."""
+    gmt = getmytools_pick.settings(tools_cfg)
+    if not gmt["enabled"]:
+        return config
+    return dataclasses.replace(config, enabled="on", listing="off", getmytools=True,
+                               getmytools_model=gmt["model"], getmytools_max=gmt["max"],
+                               getmytools_lite=(gmt["ranker_model"], gmt["ranker_url"] or default_ranker_url.strip(),
+                                                gmt["ranker_key_env"],
+                                                gmt["ranker_check"]) if gmt["mode"] == "lite" else None)
 
 
 load_config = functools.partial(_config_from_loader, "load_config")
@@ -566,15 +598,29 @@ def _search_description(deferred_count: int, listing: Optional[str], listing_for
     return desc + "\n\n" + listing
 
 
+_GETMYTOOLS_DESCRIPTION = (
+    "getmytools: {count} more tools (the house's apps and MCP servers) are held by a helper that "
+    "knows them all. Say what you want to do and on what, in plain words, one query per job "
+    "(e.g. ['turn off the kitchen lights', 'GPU temperatures on Argos']). It hands back the one "
+    "to three tools that fit, with their required arguments; then `{call}` runs them "
+    "(`{describe}` gives a full schema). Tools already in your tool list need no search.")
+
+
 def bridge_tool_schemas(deferred_count: int, listing: Optional[str] = None,
-                        listing_form: str = "", connections_granted: bool = False) -> list[dict[str, Any]]:
+                        listing_form: str = "", connections_granted: bool = False,
+                        getmytools: bool = False) -> list[dict[str, Any]]:
     """Bridge tool schemas injected in place of deferred tools; kept short — every byte is paid
     every turn. ``listing`` is embedded in the tool_search description; per-tool forms say
-    "skip search when you see the exact name", "groups" says search is mandatory."""
+    "skip search when you see the exact name", "groups" says search is mandatory.
+    ``getmytools`` swaps the search description for the picker's plain-words one."""
+    search_description = (
+        _GETMYTOOLS_DESCRIPTION.format(count=deferred_count, call=TOOL_CALL_NAME, describe=TOOL_DESCRIBE_NAME)
+        + (_CONNECTIONS_HINT if connections_granted else "")
+        if getmytools else _search_description(deferred_count, listing, listing_form, connections_granted))
     return [
         _bridge_schema(
             TOOL_SEARCH_NAME,
-            _search_description(deferred_count, listing, listing_form, connections_granted),
+            search_description,
             {
                 "queries": {
                     "type": "array",
@@ -665,7 +711,7 @@ def assemble_tool_defs(tool_defs: list[dict[str, Any]], *, context_length: Optio
         listing, listing_form = build_catalog_listing_with_form(
             deferrable, max_tokens=listing_budget)
     bridge = bridge_tool_schemas(len(deferrable), listing=listing, listing_form=listing_form,
-                                 connections_granted=connections_granted)
+                                 connections_granted=connections_granted, getmytools=config.getmytools)
     tier = 1 if listing_form in ("full", "names", "mixed") else 2
     logger.info(
         "tool_search activated (tier %d): %d core/visible tools kept, %d deferred "
@@ -755,11 +801,16 @@ def dispatch_tool_search(args: dict[str, Any], *, current_tool_defs: list[dict[s
     available_sources = _available_source_summary(catalog)
     for position, query in enumerate(queries):
         corpus = catalog + remote_entries[position]
-        hits = search_catalog(corpus, query, limit=limit)
+        picked = _getmytools_pick(query, corpus, config, limit) if config.getmytools else None
+        hits = picked if picked is not None else search_catalog(corpus, query, limit=limit)
         for h in hits:
-            tools_map.setdefault(h.name, _shared_tool_record(h))
+            record = tools_map.setdefault(h.name, _shared_tool_record(h))
+            if picked is not None:  # handed tools come with their arguments: no describe round-trip
+                record["parameters"] = (h.schema.get("function") or {}).get("parameters") or {}
         matches = [h.name for h in hits]
         group: dict[str, Any] = {"query": query, "matches": matches}
+        if picked is not None:
+            group["picked_by"] = "getmytools"
         if not matches and available_sources:
             group["available_sources"] = available_sources
             group["hint"] = (

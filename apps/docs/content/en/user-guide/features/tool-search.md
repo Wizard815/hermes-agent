@@ -159,6 +159,39 @@ tools:
   tool_search: true   # equivalent to {enabled: auto}
 ```
 
+## getmytools (a decision model picks)
+
+Small models often fail at keyword search. With `tools.getmytools.enabled: on`, a decision
+model answers `tool_search` instead: it sees every deferred tool (one line each, grouped by
+server) and hands back the one to three that fit the ask, with their parameters, so the model
+can go straight to `tool_call`. The model may ask in plain words ("turn off the kitchen lights").
+
+```yaml
+tools:
+  getmytools:
+    enabled: off   # on | off. On forces tool search on, with no listing
+    model: ""      # decision model; "" = the auxiliary "getmytools" task's route
+    max: 3         # tools per ask, 1..5
+    mode: full     # full = a chat model picks | lite = a ranker scores, code picks
+    ranker_model: ""   # lite: a /v1/rerank model
+    ranker_url: ""     # lite: the ranker's /v1 address; "" = model.base_url
+    ranker_key_env: "" # lite: env var with the ranker's key
+    ranker_check: ""   # lite: a second ranker that must agree on a single pick
+```
+
+Code checks the pick: only names from the deferred toolbox, no repeats, at most `max`. When
+the decision model fails or names only tools that don't exist, the search falls back to the
+lexical search above. Every pick costs one model call. Each result group carries
+`"picked_by": "getmytools"`. The idea and prompt come from Wizard815/getmytools.
+
+Lite mode needs no chat model. A ranker scores every tool and code decides: the best tool
+must stand out from the rest (it looks at the spread, because rankers score on very
+different scales), a clear winner is handed alone, and close ones are handed together, a
+doing tool first for a doing ask. Nothing that stands out hands nothing. Lite picks worse
+than a 20B+ chat model (in Studio's test on 303 house tools: Nemotron rerank 8B 89%, Qwen 4
+35B as full 100%), but a ranker is small and quick. A down ranker, or no `ranker_url`,
+falls back to the lexical search. A ranker that needs a key reads it from the env var named in `ranker_key_env`.
+
 ## Connectors (remote tools)
 
 The bridge also reaches **connectors**: remote tools served by the managed tool
